@@ -1,12 +1,23 @@
 import { parseStatus, mergeServers, queryServers, chooseBestServer } from './servers.js';
+import { createAgent, createAgents } from './proxies.js';
 import type { BestServerOptions, RequestOptions, Server, ServerQueryOptions } from './servers.js';
+import type {
+  AgentByKind, AgentKind, Credentials, HttpProxyOptions, HttpsProxyOptions,
+  OptionsByKind, ProxyAgents, ProxyOptions, ProxyServer, SocksProxyOptions,
+} from './proxies.js';
 
 export type {
   BestServerOptions, Metric, RequestOptions, Server, ServerComparator, ServerFilter,
   ServerQueryOptions, ServerStatus, ServerWeights, SortDirection, SortField,
 } from './servers.js';
+export type {
+  HttpProxyOptions, HttpProxyProtocol, HttpsProxyOptions, ProxyAgents, ProxyOptions,
+  ProxyProtocol, ProxyServer, SocksProxyOptions, SocksProxyProtocol,
+} from './proxies.js';
 
 export interface MudfishOptions {
+  username?: string;
+  password?: string;
   fetch?: typeof globalThis.fetch;
   timeoutMs?: number;
 }
@@ -14,12 +25,17 @@ export interface MudfishOptions {
 export const STATUS_URL = 'https://mudfish.net/server/status';
 export const NODES_URL = 'https://mudfish.net/api/staticnodes';
 
-/** Discover and rank Mudfish servers. */
+/** Discover Mudfish servers and create Node.js proxy agents. */
 export class Mudfish {
+  #username: string | undefined;
+  #password: string | undefined;
   #fetch: typeof globalThis.fetch;
   #timeoutMs: number;
+  #proxyUrl: string | null = null;
 
   constructor({
+    username = process.env.MUDFISH_USERNAME,
+    password = process.env.MUDFISH_PASSWORD,
     fetch: fetchImpl = globalThis.fetch,
     timeoutMs = 15_000,
   }: MudfishOptions = {}) {
@@ -27,6 +43,8 @@ export class Mudfish {
     if (!Number.isInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 2_147_483_647) {
       throw new TypeError('timeoutMs must be a positive 32-bit integer');
     }
+    this.#username = username;
+    this.#password = password;
     this.#fetch = fetchImpl;
     this.#timeoutMs = timeoutMs;
   }
@@ -64,6 +82,43 @@ export class Mudfish {
   /** Rank addressable servers by filter priorities, then weighted score. */
   async getBestServer({ country, search, filter, weights, signal }: BestServerOptions = {}): Promise<Server | null> {
     return chooseBestServer(await this.getServers({ country, search, filter, signal }), weights, filter);
+  }
+
+  /** For HTTP destinations, via an HTTP or TLS-encrypted HTTP proxy. */
+  createHttpProxyAgent(server: ProxyServer, options: HttpProxyOptions = {}): AgentByKind['http'] {
+    return this.#createProxyAgent('http', server, options);
+  }
+
+  /** For HTTPS destinations (CONNECT), via an HTTP or TLS-encrypted HTTP proxy. */
+  createHttpsProxyAgent(server: ProxyServer, options: HttpsProxyOptions = {}): AgentByKind['https'] {
+    return this.#createProxyAgent('https', server, options);
+  }
+
+  /** SOCKS5 with proxy-side DNS; supports both HTTP and HTTPS destinations. */
+  createSocksProxyAgent(server: ProxyServer, options: SocksProxyOptions = {}): AgentByKind['socks'] {
+    return this.#createProxyAgent('socks', server, options);
+  }
+
+  /** Return { httpAgent, httpsAgent, proxy: false }, suitable for Axios. */
+  createProxyAgents(server: ProxyServer, options: ProxyOptions = {}): ProxyAgents {
+    const { agents, proxyUrl } = createAgents(server, this.#credentials(), options);
+    this.#proxyUrl = proxyUrl;
+    return agents;
+  }
+
+  /** URL of the last successfully created proxy, or null before creation. */
+  get proxyUrl(): string | null {
+    return this.#proxyUrl;
+  }
+
+  #createProxyAgent<Kind extends AgentKind>(kind: Kind, server: ProxyServer, options: OptionsByKind[Kind]): AgentByKind[Kind] {
+    const { agent, proxyUrl } = createAgent(kind, server, this.#credentials(), options);
+    this.#proxyUrl = proxyUrl;
+    return agent;
+  }
+
+  #credentials(): Credentials {
+    return { username: this.#username, password: this.#password };
   }
 }
 
