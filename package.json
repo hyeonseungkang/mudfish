@@ -1,0 +1,51 @@
+{
+  "name": "mudfish",
+  "version": "1.0.0",
+  "description": "Unofficial Mudfish package for server discovery, weighted selection, and authenticated proxy agents for Node.js",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc --project tsconfig.json",
+    "check": "tsc --project tsconfig.typecheck.json",
+    "test": "pnpm run build && node --test",
+    "prepack": "pnpm run check && pnpm test",
+    "release": "pnpm publish --access public"
+  },
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
+  },
+  "keywords": [
+    "mudfish",
+    "proxy",
+    "http",
+    "https",
+    "socks5"
+  ],
+  "author": "",
+  "license": "AGPL-3.0-or-later",
+  "packageManager": "pnpm@12.29.0",
+  "type": "module",
+  "engines": {
+    "node": ">=20.18.1"
+  },
+  "dependencies": {
+    "cheerio": "1.2.0",
+    "http-proxy-agent": "9.1.0",
+    "https-proxy-agent": "9.1.0",
+    "socks-proxy-agent": "10.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "20.19.43",
+    "typescript": "7.0.2"
+  }
+}

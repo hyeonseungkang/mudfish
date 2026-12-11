@@ -1,0 +1,12 @@
+node_modules/
+/dist/
+.pnpm-store/
+/.aws/
+/.codex/
+/.agents/
+*.tgz
+.env
+.env.*
+!.env.example
+npm-debug.log*
+pnpm-debug.log*

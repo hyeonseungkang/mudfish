@@ -1,0 +1,7 @@
+- `https://mudfish.net/server/status`에서 목록을 가져온다.
+- 서버 정보(들)을 가져오는 기능
+  - 서버 목록을 filter, sort 해서 서버 list를 반환
+  - best-server(파라미터 혼합) 한개를 반환
+- axios와 같이 http package에서 옵션으로 전달하는 http-proxy-agent, https-proxy-agent, socks-proxy-agent를 생성, 반환
+  - `https://docs.mudfish.net/v3/ko/docs/mudfish-service/mudfish-proxy/http/`, `https://docs.mudfish.net/v3/ko/docs/mudfish-service/mudfish-proxy/socks-proxy`는 프록시 설정 방법이다.
+- username, password를 환경변수 및 생성자 파라미터로 받는다.
