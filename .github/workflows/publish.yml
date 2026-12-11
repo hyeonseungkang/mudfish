@@ -1,0 +1,74 @@
+name: Publish to npm
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org/
+          package-manager-cache: false
+
+      - uses: pnpm/action-setup@v6
+        with:
+          run_install: false
+          cache: false
+
+      - name: Validate release and set repository metadata
+        id: release
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync, appendFileSync } from 'node:fs';
+          const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+          if (process.env.RELEASE_TAG !== `v${pkg.version}`) {
+            throw new Error(`Release tag must be v${pkg.version}`);
+          }
+          pkg.repository = {
+            type: 'git',
+            url: `git+https://github.com/${process.env.GITHUB_REPOSITORY}.git`,
+          };
+          writeFileSync('package.json', `${JSON.stringify(pkg, null, 2)}\n`);
+          const prerelease = process.env.RELEASE_PRERELEASE === 'true' || pkg.version.includes('-');
+          appendFileSync(process.env.GITHUB_OUTPUT, `dist-tag=${prerelease ? 'next' : 'latest'}\n`);
+          NODE
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # This is the exact archive published below; prepack checks types, builds, and tests.
+      - name: Check, test, and pack
+        run: pnpm pack --pack-destination "$RUNNER_TEMP/npm-package"
+
+      - name: Install npm with trusted publishing support
+        working-directory: ${{ runner.temp }}
+        run: npm install --global npm@11.21.3 --ignore-scripts
+
+      - name: Publish with OIDC
+        # Publish the checked archive outside the pnpm-only development directory.
+        working-directory: ${{ runner.temp }}/npm-package
+        env:
+          NPM_DIST_TAG: ${{ steps.release.outputs.dist-tag }}
+        run: npm publish ./*.tgz --access public --tag "$NPM_DIST_TAG"
