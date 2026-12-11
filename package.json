@@ -16,7 +16,7 @@
   "scripts": {
     "build": "tsc --project tsconfig.json",
     "check": "tsc --project tsconfig.typecheck.json",
-    "test": "pnpm run build && node --test",
+    "test": "pnpm run build && node --test test/*.test.js",
     "prepack": "pnpm run check && pnpm test",
     "release": "pnpm publish --access public"
   },
