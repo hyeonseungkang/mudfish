@@ -1,6 +1,6 @@
 # mudfish
 
-English | [한국어](./README_ko.md)
+English | [한국어](https://github.com/hyeonseungkang/mudfish/blob/main/README_ko.md)
 
 **This is an unofficial package, not the official Mudfish npm package.**
 
@@ -13,7 +13,7 @@ package is needed.
 
 미꾸라지 중계 서버를 조회하고, 조건에 맞는 서버를 선택하여 Node.js용 인증
 프록시 Agent를 만드는 ESM 패키지입니다. Node.js 20.18.1 이상을 지원하며
-TypeScript 타입 선언을 포함합니다. 전체 사용법은 [한국어 문서](./README_ko.md)를 참고하세요.
+TypeScript 타입 선언을 포함합니다. 전체 사용법은 [한국어 문서](https://github.com/hyeonseungkang/mudfish/blob/main/README_ko.md)를 참고하세요.
 
 ```sh
 pnpm add mudfish
