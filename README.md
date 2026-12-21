@@ -1,27 +1,37 @@
 # mudfish
 
+English | [한국어](https://github.com/hyeonseungkang/mudfish/blob/main/README_ko.md)
+
+**This is an unofficial package, not the official Mudfish npm package.**
+
+An ESM package for discovering Mudfish relay servers, selecting a server that meets
+your criteria, and creating authenticated proxy agents for Node.js. Requires
+Node.js 20.18.1 or later. TypeScript declarations are included, so no separate type
+package is needed.
+
 **이 패키지는 Mudfish(미꾸라지)의 공식 npm 패키지가 아닌 비공식 패키지입니다.**
 
 미꾸라지 중계 서버를 조회하고, 조건에 맞는 서버를 선택하여 Node.js용 인증
-프록시 Agent를 만드는 ESM 패키지입니다. Node.js 20.18.1 이상을 사용합니다.
-TypeScript 타입 선언을 포함하므로 별도의 타입 패키지 없이 사용할 수 있습니다.
+프록시 Agent를 만드는 ESM 패키지입니다. Node.js 20.18.1 이상을 지원하며
+TypeScript 타입 선언을 포함합니다. 전체 사용법은 [한국어 문서](https://github.com/hyeonseungkang/mudfish/blob/main/README_ko.md)를 참고하세요.
 
 ```sh
 pnpm add mudfish
 ```
 
-## 사용법
+## Usage
 
-인증 정보는 생성자 또는 `MUDFISH_USERNAME`, `MUDFISH_PASSWORD` 환경변수로
-설정합니다. 생성자 값이 환경변수보다 우선합니다. 서버 조회에는 인증이 필요하지
-않으며, Agent 생성 시에만 아이디와 비밀번호를 확인합니다. `.env.example`을 참고하세요.
-패키지가 `.env` 파일을 자동으로 읽지는 않습니다.
+Pass `username` and `password` as constructor parameters to set credentials.
+Server discovery does not require authentication; credentials are checked only
+when creating an agent.
 
 ```js
 import Mudfish from 'mudfish';
 
-const mudfish = new Mudfish(); // 환경변수에서 인증 정보를 읽음
-// 또는 new Mudfish({ username: 'your-id', password: 'your-password' })
+const mudfish = new Mudfish({
+  username: 'your-id',
+  password: 'your-password',
+});
 
 const servers = await mudfish.getServers({
   country: ['KR', 'JP'],
@@ -34,25 +44,34 @@ const best = await mudfish.getBestServer({
   filter: { congestion: 'asc', steal: 'asc' },
   weights: { congestion: 3, steal: 1, wait: 1 },
 });
-if (!best) throw new Error('조건에 맞는 서버가 없습니다.');
+if (!best) throw new Error('No matching server found.');
 
 const agent = mudfish.createHttpsProxyAgent(best);
-// Node.js https.get(url, { agent }) 등에 전달하고, 사용 후 agent.destroy() 호출
+// Pass to Node.js https.get(url, { agent }), then call agent.destroy() when done
 ```
+
+Alternatively, set the `MUDFISH_USERNAME` and `MUDFISH_PASSWORD` environment
+variables and use `new Mudfish()`. Constructor values take precedence over
+environment variables. See `.env.example` for an example. This package does not
+load `.env` files automatically.
 
 ### Axios
 
-Axios는 사용하는 애플리케이션에서 설치합니다. `createProxyAgents()`는
-`httpAgent`, `httpsAgent`, `proxy: false`를 반환하므로 요청 옵션에 펼쳐 넣습니다.
-`proxy: false`는 Axios의 프록시 자동 설정과 Agent가 중복 적용되는 것을 방지합니다.
+Install Axios in your application. `createProxyAgents()` returns `httpAgent`,
+`httpsAgent`, and `proxy: false`, which you can spread into request options.
+`proxy: false` prevents Axios from applying its automatic proxy configuration
+alongside the agents.
 
 ```js
 import axios from 'axios';
 import Mudfish from 'mudfish';
 
-const mudfish = new Mudfish();
+const mudfish = new Mudfish({
+  username: 'your-id',
+  password: 'your-password',
+});
 const server = await mudfish.getBestServer({ country: 'JP' });
-if (!server) throw new Error('조건에 맞는 서버가 없습니다.');
+if (!server) throw new Error('No matching server found.');
 
 const agents = mudfish.createProxyAgents(server, { protocol: 'socks5h' });
 try {
@@ -62,19 +81,19 @@ try {
   });
   console.log(response.data);
 } finally {
-  // SOCKS는 양쪽 속성에 같은 Agent를 반환하므로 한 번만 정리
+  // SOCKS returns the same agent for both properties; destroy it only once
   for (const agent of new Set([agents.httpAgent, agents.httpsAgent])) agent.destroy();
 }
 ```
 
-### 서버 조회 API
+### Server discovery API
 
-`Mudfish`는 기본 export와 named export로 제공합니다. 생성자는
-`{ username, password, timeoutMs = 15000, fetch = globalThis.fetch }`를 받습니다.
-`fetch` 교체는 테스트나 사용자 정의 요청 처리에 사용할 수 있습니다.
+`Mudfish` is available as both a default and a named export. The constructor accepts
+`{ username, password, timeoutMs = 15000, fetch = globalThis.fetch }`.
+You can replace `fetch` for testing or custom request handling.
 
-TypeScript에서는 `Server`, `ServerQueryOptions`, `BestServerOptions`, `ServerFilter`,
-`ProxyOptions` 등의 타입도 가져올 수 있습니다.
+TypeScript users can also import types such as `Server`, `ServerQueryOptions`,
+`BestServerOptions`, `ServerFilter`, and `ProxyOptions`.
 
 ```ts
 import Mudfish, { type ServerQueryOptions } from 'mudfish';
@@ -86,86 +105,93 @@ const options: ServerQueryOptions = {
 const servers = await new Mudfish().getServers(options);
 ```
 
-매 조회마다 [서버 상태 페이지](https://mudfish.net/server/status)의 지표와
-[공식 서버 API](https://mudfish.net/api/staticnodes)의 주소를 `sid`로 결합합니다.
-캐시를 사용하지 않으며 두 요청의 응답 본문 수신까지 `timeoutMs`를 적용합니다.
-HTTP 오류, JSON 오류, 예상과 다른 응답 구조는 예외로 전달합니다.
+Each query joins metrics from the [server status page](https://mudfish.net/server/status)
+with addresses from the [official server API](https://mudfish.net/api/staticnodes)
+by `sid`. Responses are not cached. `timeoutMs` covers both requests through
+receipt of their response bodies. HTTP errors, JSON errors, and unexpected
+response structures are thrown as exceptions.
 
-| 메서드 | 반환값 |
+| Method | Returns |
 | --- | --- |
-| `getServers(options?)` | 조건에 맞는 서버 배열 |
-| `getServer(sid, { signal }?)` | 숫자 서버 ID에 해당하는 서버 또는 `null` |
-| `getBestServer(options?)` | 정렬 우선순위와 가중치 점수로 선택한 서버 또는 `null` |
+| `getServers(options?)` | An array of matching servers |
+| `getServer(sid, { signal }?)` | The server with the numeric ID, or `null` |
+| `getBestServer(options?)` | A server selected by sort priorities and weighted score, or `null` |
 
-`getServers()` 옵션은 다음과 같습니다. 필터 → 정렬 → 개수 제한 순서로 적용합니다.
+`getServers()` accepts the following options. Filtering is applied first, followed
+by sorting and then the result limit.
 
-| 옵션 | 설명 |
+| Option | Description |
 | --- | --- |
-| `country` | 국가 코드 또는 코드 배열. 예: `'KR'`, `['kr', 'JP']`. 대소문자 무관 |
-| `search` | 서버 이름에 포함된 문자열. 대소문자 무관 |
-| `filter` | 항목별 정렬 방향 객체. 예: `{ congestion: 'asc', traffic: 'desc' }` |
-| `sortBy` | `name`(기본), `sid`, `country`, `congestion`, `steal`, `wait`, `nic`, `traffic` 또는 `(a, b) => number` 비교 함수 |
-| `order` | `asc`(기본) 또는 `desc`. 비교 함수에도 적용 |
-| `limit` | 반환할 최대 개수. 0 이상 정수 |
-| `signal` | 요청 취소용 `AbortSignal` |
+| `country` | A country code or array of codes, such as `'KR'` or `['kr', 'JP']`. Case-insensitive |
+| `search` | A substring of the server name. Case-insensitive |
+| `filter` | An object specifying sort directions for individual fields, such as `{ congestion: 'asc', traffic: 'desc' }` |
+| `sortBy` | `name` (default), `sid`, `country`, `congestion`, `steal`, `wait`, `nic`, `traffic`, or an `(a, b) => number` comparator |
+| `order` | `asc` (default) or `desc`. Also applies to comparators |
+| `limit` | Maximum number of results. A nonnegative integer |
+| `signal` | An `AbortSignal` for cancelling requests |
 
-`filter`는 `sid`, `name`, `country`, `congestion`, `steal`, `wait`, `nic`, `traffic`을
-키로, `'asc'` 또는 `'desc'`를 값으로 받습니다. 객체에 작성한 키 순서가 우선순위이며,
-앞 항목이 동률일 때 다음 항목을 비교합니다. 예를 들어
-`{ congestion: 'asc', traffic: 'desc' }`는 혼잡도가 낮은 순서로, 혼잡도가 같으면
-트래픽이 높은 순서로 정렬합니다. 함수는 받지 않습니다.
-항목이 있는 `filter`는 `sortBy`/`order`보다 우선하며, 생략하거나 빈 객체를 전달하면
-`sortBy`/`order`를 적용합니다. 서버 범위는 `country`와 `search`로 제한합니다.
+`filter` accepts `sid`, `name`, `country`, `congestion`, `steal`, `wait`, `nic`, and
+`traffic` as keys, with `'asc'` or `'desc'` as values. Key order determines sort
+priority: the next field is compared only when the preceding fields tie. For
+example, `{ congestion: 'asc', traffic: 'desc' }` sorts by increasing congestion,
+then by decreasing traffic when congestion is equal. Functions are not accepted.
+A nonempty `filter` takes precedence over `sortBy`/`order`. If it is omitted or
+empty, `sortBy`/`order` applies. Use `country` and `search` to narrow the server list.
 
-필드 정렬 시 모든 항목이 동률이면 작은 `sid` 우선이며, 알 수 없는 값(`null`)은 정렬 방향과
-관계없이 뒤로 보냅니다. 검색 결과가 없으면 빈 배열을 반환합니다.
+When sorting by fields, ties across all fields are resolved by the smaller `sid`.
+Unknown values (`null`) are placed last regardless of sort direction. Queries with
+no matches return an empty array.
 
-서버 객체의 필드는 다음과 같습니다.
+Server objects contain these fields:
 
-| 필드 | 의미 |
+| Field | Meaning |
 | --- | --- |
-| `sid`, `name`, `country` | 서버 ID, 표시 이름, 두 글자 국가 코드 |
-| `ip`, `hostname`, `privateIp` | 공인 IP, 호스트 이름, VPN 내부 IP |
-| `steal`, `wait`, `nic` | CPU steal %, I/O wait %, NIC 오류 개수 |
-| `traffic`, `congestion` | 최근 5분 트래픽(MB), 혼잡도 |
-| `commercial`, `premium` | 유료/프리미엄 서버 분류 (`boolean` 또는 `null`) |
+| `sid`, `name`, `country` | Server ID, display name, and two-letter country code |
+| `ip`, `hostname`, `privateIp` | Public IP, hostname, and internal VPN IP |
+| `steal`, `wait`, `nic` | CPU steal %, I/O wait %, and NIC error count |
+| `traffic`, `congestion` | Traffic over the last five minutes (MB) and congestion |
+| `commercial`, `premium` | Paid/premium server classification (`boolean` or `null`) |
 
-공개 응답에 없는 값은 `null`입니다. 주소 API에만 있고 상태 페이지에 없는 서버는
-포함하지 않습니다. 상태 페이지에만 있는 서버는 주소를 `null`로 반환합니다.
+Values missing from public responses are `null`. Servers present only in the
+address API are excluded. Servers present only on the status page have `null`
+addresses.
 
-### 최적 서버 선택
+### Selecting the best server
 
-`getBestServer()`는 `country`, `search`, `filter`, `signal`과 `weights`를 받습니다.
-`filter`에 항목이 있으면 해당 정렬 순서를 우선 적용하고, 모든 항목이 동률일 때
-가중치 점수를 비교합니다. `filter`를 생략하거나 빈 객체로 전달하면 가중치 점수로 선택합니다.
-점수는 각 지표의 **원래 값 × 가중치의 합**이며, 낮을수록 우선합니다.
-기본 가중치는 아래와 같고, 전달한 키만 덮어씁니다.
+`getBestServer()` accepts `country`, `search`, `filter`, `signal`, and `weights`.
+A nonempty `filter` determines sort priority, with the weighted score used when
+all specified fields tie. If `filter` is omitted or empty, selection uses the
+weighted score. The score is the **sum of each metric's raw value × its weight**;
+lower scores take priority. Default weights are shown below. Only the keys you
+provide are overridden.
 
 ```js
 { congestion: 1, steal: 1, wait: 1, nic: 1, traffic: 0 }
 ```
 
-예를 들어 혼잡도만 고려하려면
-`{ congestion: 1, steal: 0, wait: 0, nic: 0, traffic: 0 }`을 전달합니다.
-가중치는 0 이상의 유한한 수이며 적어도 하나는 양수여야 합니다.
-주소가 없거나, 양수 가중치를 적용할 지표가 누락된 서버는 선택에서 제외합니다.
-정렬 우선순위와 점수가 모두 같으면 작은 `sid`를 선택하며, 후보가 없으면 `null`을 반환합니다.
-이 선택은 공개 부하 지표를 비교하며 사용자와 서버 사이의 지연 시간을 측정하지 않습니다.
+For example, to consider only congestion, pass
+`{ congestion: 1, steal: 0, wait: 0, nic: 0, traffic: 0 }`.
+Weights must be finite, nonnegative numbers, with at least one positive weight.
+Servers without an address or a metric required by a positive weight are excluded.
+If sort priorities and scores tie, the smaller `sid` wins. If no candidates remain,
+the method returns `null`. Selection compares public load metrics; it does not
+measure latency between you and the server.
 
-### 프록시 Agent
+### Proxy agents
 
-| 메서드 | 대상 요청 | 기본 프록시 |
+| Method | Target requests | Default proxy |
 | --- | --- | --- |
 | `createHttpProxyAgent(server, options?)` | HTTP | HTTP, 18080 |
 | `createHttpsProxyAgent(server, options?)` | HTTPS (CONNECT) | HTTP, 18080 |
-| `createSocksProxyAgent(server, options?)` | HTTP/HTTPS | SOCKS5, 18081, 프록시에서 DNS 조회 |
-| `createProxyAgents(server, options?)` | Axios용 Agent 쌍 | HTTP, 18080 |
+| `createSocksProxyAgent(server, options?)` | HTTP/HTTPS | SOCKS5, 18081, DNS resolved by the proxy |
+| `createProxyAgents(server, options?)` | Agent pair for Axios | HTTP, 18080 |
 
-`create*ProxyAgent()` 또는 `createProxyAgents()` 호출 후, 인스턴스의 읽기 전용
-`proxyUrl` 속성에서 마지막으로 성공적으로 생성한 프록시 주소를 읽을 수 있습니다.
-형식은 `scheme://username:password@host:port`이며, 인증 정보의 특수 문자는
-퍼센트 인코딩됩니다. IPv6 주소는 대괄호로 감쌉니다. Agent 생성 전에는 `null`이고,
-생성에 실패하면 이전 값을 유지합니다. 이 값에는 비밀번호가 포함됩니다.
+After calling `create*ProxyAgent()` or `createProxyAgents()`, the instance's
+read-only `proxyUrl` property contains the URL from the most recent successful
+agent creation. Its format is `scheme://username:password@host:port`. Special
+characters in credentials are percent-encoded, and IPv6 addresses are enclosed in
+brackets. The property is `null` before any agent is created and retains its
+previous value if creation fails. This value includes the password.
 
 ```js
 const mudfish = new Mudfish({ username: 'my-id', password: 'my-password' });
@@ -175,26 +201,30 @@ const proxyUrl = mudfish.proxyUrl;
 agent.destroy();
 ```
 
-Agent 생성은 동기 함수이며 네트워크 접속은 실제 요청 시에 이루어집니다.
-`server`에는 조회한 서버 객체 또는 `{ hostname }` / `{ ip }`를 전달합니다.
-호스트 이름이 있으면 우선 사용합니다.
+Agent creation is synchronous; network connections are opened when requests are
+made. Pass a discovered server object or `{ hostname }` / `{ ip }` as `server`.
+The hostname takes precedence when available.
 
-옵션은 `{ protocol, port, agentOptions }`입니다. `agentOptions`는 해당
-`http-proxy-agent`, `https-proxy-agent`, `socks-proxy-agent` 생성자에 그대로 전달합니다.
+Options are `{ protocol, port, agentOptions }`. `agentOptions` is passed directly
+to the corresponding `http-proxy-agent`, `https-proxy-agent`, or
+`socks-proxy-agent` constructor.
 
-- HTTP 계열은 `protocol: 'http'`(기본) 또는 `'https'`를 지원합니다.
-  `'https'`는 **프록시까지의 연결**을 TLS로 암호화하며 기본 포트는 18082입니다.
-  `createHttpsProxyAgent`라는 메서드 이름은 **요청 대상**이 HTTPS임을 뜻합니다.
-- SOCKS는 `'socks5h'`(기본, 프록시에서 DNS 조회) 또는 `'socks5'`(로컬 DNS 조회)를 지원합니다.
-- `createProxyAgents()`는 위 네 프로토콜을 모두 지원합니다.
-- `port`로 기본 포트를 변경할 수 있습니다. 이 패키지는 공인 주소 접속을 기본으로 합니다.
-- Node.js 내장 `fetch`에는 Node.js `Agent`를 전달할 수 없습니다.
-  Node.js `http`/`https` 또는 Axios처럼 Agent를 지원하는 클라이언트를 사용하세요.
+- HTTP agents support `protocol: 'http'` (default) or `'https'`.
+  `'https'` encrypts the **connection to the proxy** with TLS and defaults to port
+  18082. The name `createHttpsProxyAgent` refers to an HTTPS **request destination**.
+- SOCKS supports `'socks5h'` (default, DNS resolved by the proxy) or `'socks5'`
+  (local DNS resolution).
+- `createProxyAgents()` supports all four protocols above.
+- Use `port` to override the default port. This package connects to public
+  addresses by default.
+- Node.js's built-in `fetch` does not accept a Node.js `Agent`. Use Node.js
+  `http`/`https` or a client that supports agents, such as Axios.
 
-포트와 인증 방식은 미꾸라지 공식 [HTTP Proxy 문서](https://docs.mudfish.net/v3/ko/docs/mudfish-service/mudfish-proxy/http/)와
-[SOCKS Proxy 문서](https://docs.mudfish.net/v3/ko/docs/mudfish-service/mudfish-proxy/socks-proxy/)를 따릅니다.
+Ports and authentication follow the official Mudfish
+[HTTP Proxy documentation](https://docs.mudfish.net/v3/ko/docs/mudfish-service/mudfish-proxy/http/)
+and [SOCKS Proxy documentation](https://docs.mudfish.net/v3/ko/docs/mudfish-service/mudfish-proxy/socks-proxy/).
 
-## 라이선스
+## License
 
-이 패키지의 라이선스는 GNU Affero General Public License v3.0 또는 이후 버전
-(`AGPL-3.0-or-later`)입니다. 전문은 [LICENSE](./LICENSE)를 참고하세요.
+This package is licensed under the GNU Affero General Public License v3.0 or later
+(`AGPL-3.0-or-later`). See [LICENSE](./LICENSE) for the full text.
