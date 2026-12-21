@@ -66,9 +66,12 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: npm install --global npm@11.21.3 --ignore-scripts
 
-      - name: Publish with OIDC
-        # Publish the checked archive outside the pnpm-only development directory.
+      - name: Stage publish with OIDC
+        # Stage the checked archive outside the pnpm-only development directory.
+        # The trusted publisher only allows staged publishing: a maintainer must
+        # approve the staged version with `npm stage approve <stage-id>` (2FA)
+        # before it is published to the registry.
         working-directory: ${{ runner.temp }}/npm-package
         env:
           NPM_DIST_TAG: ${{ steps.release.outputs.dist-tag }}
-        run: npm publish ./*.tgz --access public --tag "$NPM_DIST_TAG"
+        run: npm stage publish ./*.tgz --access public --tag "$NPM_DIST_TAG"
